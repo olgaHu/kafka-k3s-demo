@@ -1,0 +1,13 @@
+spring:
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      acks: 1                              # leader 確認後即視為成功（兼顧效能與可靠性）
+
+kafka:
+  topic:
+    order-created: order-created
+    partitions: 3                          # partition 數 = 每個 consumer group 最大有效 replica 數
+    replication-factor: 1                  # 單 broker 環境設 1

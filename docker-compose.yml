@@ -1,0 +1,70 @@
+version: '3.8'
+
+services:
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.5.0
+    container_name: zookeeper
+    ports:
+      - "2181:2181"                         # Zookeeper client port
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+
+  kafka:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: kafka
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"                         # 對外 port，K3s consumer 透過 HOST_IP:9092 連入
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      # PLAINTEXT_HOST 廣播給 Docker 外部（K3s pods）使用，需要真實 HOST_IP
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://${HOST_IP}:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1  # 單 broker 環境設 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'false'   # topic 由 Producer 的 NewTopic bean 建立
+    healthcheck:
+      test: ["CMD-SHELL", "kafka-topics --bootstrap-server localhost:29092 --list"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: kafka-ui
+    depends_on:
+      - kafka
+    ports:
+      - "8090:8080"                         # Kafka 管理介面，開啟 http://HOST_IP:8090
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
+      KAFKA_CLUSTERS_0_ZOOKEEPER: zookeeper:2181
+
+  postgres:
+    image: postgres:15
+    container_name: postgres-kafka
+    ports:
+      - "5433:5432"                         # 避開已佔用的 5432
+    environment:
+      POSTGRES_DB: kafkademo
+      POSTGRES_USER: kafka
+      POSTGRES_PASSWORD: kafka123
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+  producer:
+    build: ./producer
+    container_name: order-producer
+    depends_on:
+      kafka:
+        condition: service_healthy          # 等 Kafka 健康後才啟動
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092  # 在 Docker 網路內用內部 port
+
+volumes:
+  postgres-data:

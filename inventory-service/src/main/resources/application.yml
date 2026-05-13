@@ -1,0 +1,25 @@
+spring:
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: inventory-group            # Consumer Group ID，每個服務唯一
+      auto-offset-reset: earliest          # 第一次啟動從最早的訊息開始消費
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        # 忽略 producer 送來的 __TypeId__ header，統一反序列化為本服務的 OrderEvent class
+        spring.json.use.type.headers: false
+        spring.json.value.default.type: com.example.inventory.model.OrderEvent
+
+kafka:
+  topic:
+    order-created: order-created
+
+server:
+  port: ${SERVER_PORT:8080}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health                    # K8s liveness/readiness probe 使用

@@ -1,0 +1,44 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kafka-inventory                    # 命名與 rabbitmq 專案不同
+  labels:
+    app: kafka-inventory
+spec:
+  replicas: 1                              # 初始 1 個 replica；partition=3，最多有意義 scale 到 3
+  selector:
+    matchLabels:
+      app: kafka-inventory
+  template:
+    metadata:
+      labels:
+        app: kafka-inventory
+    spec:
+      containers:
+        - name: kafka-inventory
+          image: kafka-inventory-service:latest
+          imagePullPolicy: Never           # 使用本機匯入的 image，不從遠端 registry 拉取
+          env:
+            - name: KAFKA_BOOTSTRAP_SERVERS
+              value: "${HOST_IP}:9092"     # 由 envsubst 替換為實際 IP
+          ports:
+            - containerPort: 8080
+          livenessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8080
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8080
+            initialDelaySeconds: 20
+            periodSeconds: 5
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "100m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
